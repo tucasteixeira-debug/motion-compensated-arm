@@ -1,22 +1,28 @@
-# About This Project
+# About this project
 
-**SO-101: closing the loop.** A €200 open-source arm misses its placement
-target by some fraction of a millimetre. This project measures that miss
-with an independent camera rig, dissects where it comes from (backlash
-and compliance in the joints, the servos' control, and, later, a learned
-policy), and then closes the loop: a vision-based correction built on the
-same rig, with the repeatability measured before and after. The error
-budget is the diagnosis; the correction is the fix.
+**SO-101: closing the loop.** A €200 open-source robot arm misses its
+placement target by some fraction of a millimetre. This project measures
+that miss with an independent camera rig and works out where it comes
+from. It then asks an engineering question: at which level of control is
+it cheapest to win the precision back? There are three places to close a
+loop on this arm: inside the servo (its own position loop, where only the
+gains can be changed), on a microcontroller (my own loop in C, talking to
+the servo over its serial bus), and outside the arm (the rig cameras,
+which see where the gripper really is). Each can fix different things at
+a different cost. The error budget is the diagnosis; it decides which
+level to attack, and the result is the repeatability before and after.
 
 ## The objective
 
-Characterize and improve the placement repeatability of the SO-101, a
-5-DOF arm with a gripper (six STS3215 servos) — measured independently
-of the arm's own sensors — and identify whether the dominant source of
-error is mechanical (backlash/compliance), control (servo tuning), or,
-as a stretch phase, a learned policy. Then close the loop with a
-vision-based correction built on the measurement rig, and quantify the
-improvement before and after. No repeatability has been measured yet.
+Measure the placement repeatability of the SO-101, a 5-joint arm with a
+gripper (six STS3215 servos), independently of the arm's own sensors;
+split that miss into its mechanical and control shares, predicted first
+and then measured; characterise what the servo's own loop and my own
+loop on an ESP32 can and cannot fix; then close the loop at the level
+the budget points to, and quantify the improvement before and after.
+One imitation-learning policy, trained before and after the fix, shows
+whether the precision underneath changes its success rate. No
+repeatability has been measured yet.
 
 ## Why this project
 
@@ -63,6 +69,50 @@ claim.
 I want to build genuine ability to work in this space and with this
 technology — not stake out a specific lane within it yet, just get
 real, hands-on capability and understanding.
+
+## Who I am, and what this project trains
+
+I'm David, a master's student in Mechanical Engineering (Robotics &
+Mechatronics) at KU Leuven, after a bachelor's at IST Lisbon. Before
+this project I had worked on a pneumatic soft snake robot and, during an
+internship at Siemens, built
+[describe2model](https://github.com/tucasteixeira-debug/describe2model),
+a framework linking control logic with physical models.
+
+When I started, the strongest thing I had was the way I think: an
+academic formation that taught me to reason through a problem carefully.
+But I was honest with myself about what I lacked. I didn't yet have the
+maturity this field asks for, in many different ways: practical skills,
+knowledge, parts of the academic formation itself, AI and machine
+learning, simulation, and the experience of making a real system work.
+This project is my attempt to close at least part of that gap, by taking
+ownership of one hardware and software project from the first screw to
+the final number.
+
+It works on me at several levels at once:
+
+1. **Academic.** Forward and inverse kinematics, and the physics and
+   mathematics behind how the robot actually moves, worked through with
+   university courses as my reference: Georgia Tech ECE 4560, MIT 6.4210
+   *Robotic Manipulation* and Lynch & Park's *Modern Robotics*.
+2. **My own questions.** A free space to dig into whatever I'm curious
+   about, even when the question feels silly. For example: how can one
+   piece of hardware (a computer) command another (a servo) just because
+   I typed something on a keyboard? Following that question took me
+   through software, the operating system, serial communication and the
+   packets on the servo bus.
+3. **Coding.** Python and the MuJoCo simulator, C on an ESP32
+   microcontroller now, and C++ later.
+4. **Hardware integration.** Designing and building the independent
+   measurement rig, integrating its cameras into the whole build, and
+   making the hardware and the software work together as one system.
+5. **Design thinking.** Going from requirements to specifications, ideas,
+   trade-offs and finally a solution, and being able to defend each
+   decision. The rig, the test protocol and the level at which the loop
+   is closed are all chosen this way.
+
+Along the way, AI agents act as my tutor and reviewer: they ask me
+questions, make me explain my reasoning and catch my mistakes.
 
 ## What I'm building toward
 

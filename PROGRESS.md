@@ -21,6 +21,8 @@ In practice I work every step by hand first: derivations and sketches in my note
 
 > **Format:** entries written from 2026-11-13 on follow the engineering process (the question, reasoning and decisions, results and evidence, what failed and what it changed, concepts worked through, open). Older entries keep the Achieved / Formation / Not achieved format.
 >
+> **2026-11-28:** the question is now stated in full: where the precision is lost and at which level of control it is cheapest to win back (servo loop, own loop on a microcontroller, cameras). The embedded work in `esp32/` is part of the main line. Earlier entries keep their wording.
+>
 > **2026-10-25:** project reframed from *error anatomy* to *closing the loop*: same measurements, now followed by a vision-based correction with before/after numbers. Earlier entries keep their original wording.
 
 | Dates | Entry |

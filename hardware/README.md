@@ -25,7 +25,7 @@ Total platform cost: about $343, including the frame and one camera.
 | Calibration (`lerobot-calibrate`) | ✅ Done: both arms, 6/6 joints each (2026-10) |
 | Teleoperation | ✅ Working: follower copies the leader at 59.1 Hz (target 60 Hz) |
 | Stable port names | ✅ Done: fixed names from each board's USB serial number, via a udev rule (2026-10) |
-| Independent measurement rig | v4 designed; test parts printed and fit-tested against the real cameras; full frame being printed (2026-11). Files: [`rig/`](rig/) |
+| Independent measurement rig | v4 printed and set up next to the arm for the first time (2026-11-23); lighting and placement reference next. Files: [`rig/`](rig/) |
 
 Details and dates are in [`PROGRESS.md`](../PROGRESS.md).
 
@@ -39,4 +39,8 @@ Details and dates are in [`PROGRESS.md`](../PROGRESS.md).
 
 ## Measurement rig
 
-[`rig/`](rig/) holds the independent ground-truth rig: two cameras (front and side) on one printed L-frame, watching one point on the gripper. The geometry is a Python script (build123d) with every measurement and tolerance named at the top; STL and STEP files for printing; and a verification script that checks every fit with boolean intersections. The design process, from requirements to the fit test, is in [`PROGRESS.md`](../PROGRESS.md). The same rig will later be the sensor for the closed-loop correction.
+[`rig/`](rig/) holds the independent ground-truth rig: two cameras (front and side) on one printed L-frame, watching one point on the gripper. The geometry is a Python script (build123d) with every measurement and tolerance named at the top; STL and STEP files for printing; and a verification script that checks every fit with boolean intersections. The design process, from requirements to the fit test, is in [`PROGRESS.md`](../PROGRESS.md). The same rig will later be the sensor for the outermost of the three control levels.
+
+## Servo bench
+
+The spare servo is driven on the bench from my own C code on an ESP32: see [`esp32/`](../esp32/).
