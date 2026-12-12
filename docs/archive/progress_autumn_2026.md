@@ -45,13 +45,13 @@ In practice I work every step by hand first: derivations and sketches in my note
 - Side project, ongoing: embedded C on an ESP32 driving the spare servo over UART, to understand the servo bus from the bits up. Timing measured on a logic analyzer and UART framing worked through; not yet talking to the servo.
 
 <p align="center">
-  <img src="../media/rig_v4_prototype_setup.jpg" width="480" alt="SO-101 follower arm holding the test pose next to the printed two-camera rig">
+  <img src="media/rig_v4_prototype_setup.jpg" width="480" alt="SO-101 follower arm holding the test pose next to the printed two-camera rig">
   <br>
   <em><b>Figure 1.</b> First prototype of the measuring rig next to the arm in its test pose: the webcam (nearest tower) sees the gripper from the side, the board camera (right tower) looks along it.</em>
 </p>
 
 <p align="center">
-  <img src="../media/rig_v4_prototype_top_tape.jpg" width="320" alt="Top view of the arm and the L-shaped rig, distance measured with a tape">
+  <img src="media/rig_v4_prototype_top_tape.jpg" width="320" alt="Top view of the arm and the L-shaped rig, distance measured with a tape">
   <br>
   <em><b>Figure 2.</b> Top view: the L-shaped frame holds both cameras at 90° around the gripper tip. Placed by hand and checked with a tape; marked positions on the desk now replace this.</em>
 </p>
@@ -62,7 +62,7 @@ In practice I work every step by hand first: derivations and sketches in my note
 - **The rig had no placement reference.** The result doesn't depend on where the rig sits, since repeatability is measured around the cluster's own centre, but focus and framing do. → Marked positions on the desk.
 
 <p align="center">
-  <img src="../media/rig_v4_camera_tradeoff.jpg" width="720" alt="Two rows of side and front camera views showing the trade-off">
+  <img src="media/rig_v4_camera_tradeoff.jpg" width="720" alt="Two rows of side and front camera views showing the trade-off">
   <br>
   <em><b>Figure 3.</b> What the rig's cameras see. A: tip centred in the front view, but the side webcam too close (soft, glare). B: rig moved back until the webcam is sharp; the tip moves to the edge of the front view.</em>
 </p>
@@ -169,13 +169,13 @@ No idea passes every requirement. Two cameras is the only one with no ✗, and i
 - I estimated what a 2 N bump does to the instrument: front tower 2.4 µm, side tower 2.2 µm, i.e. 4–6 µm of apparent motion at the gripper. A 1 °C change moves the 150 mm side arm by 10 µm. Both are below the 20–60 µm noise target. Free-standing, the frame tips at 1.9 N and slides at 1.3 N, so 400 g of ballast is part of the design (6.7 / 3.7 N).
 
 <p align="center">
-  <img src="../media/rig_v2_with_arm.png" width="720" alt="MuJoCo render of the printed rig next to the SO-101 at the test pose, with top view and the two camera views">
+  <img src="media/rig_v2_with_arm.png" width="720" alt="MuJoCo render of the printed rig next to the SO-101 at the test pose, with top view and the two camera views">
   <br>
   <em><b>Figure 1.</b> Simulation of the public SO-101 model with the rig's real STL (v2) placed next to it at the test pose. Top: overview and top view. Bottom: what the front camera (100 mm) and the side camera (150 mm) see; the red dot is the measured point.</em>
 </p>
 
 <p align="center">
-  <img src="../media/rig_v3_cad.png" width="720" alt="CAD renders of the v3 webcam cradle, its top view, the camera-board plate and the L-frame">
+  <img src="media/rig_v3_cad.png" width="720" alt="CAD renders of the v3 webcam cradle, its top view, the camera-board plate and the L-frame">
   <br>
   <em><b>Figure 2.</b> CAD of rig v3: webcam cradle with strap and spacers, top view of the stub pocket, the camera-board plate on four posts with slots, and the L-frame. v4 changes only the webcam cradle's height and depth.</em>
 </p>
