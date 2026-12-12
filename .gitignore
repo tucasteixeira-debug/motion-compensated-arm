@@ -4,6 +4,7 @@
 private/
 # Claude Code instructions and skills.
 .claude/
+Claude outputs/
 CLAUDE.md
 CLAUDE.local.md
 

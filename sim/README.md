@@ -1,6 +1,6 @@
 # sim/
 
-Simulation work on the public SO-101 model in MuJoCo. Everything here runs on the simulated arm, not the hardware.
+Simulation work on the public SO-101 model in MuJoCo. Everything here runs on the simulated arm, with one exception: the exercises include one hardware exercise (C3, first grasp on the real follower), marked as such in the [exercise table](exercises/README.md).
 
 - [`exercises/`](exercises/): my study exercises, each derived by hand first and then coded and checked against MuJoCo. Only selected exercises are published.
 

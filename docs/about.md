@@ -1,179 +1,65 @@
 # About this project
 
-**SO-101: closing the loop.** A €200 open-source robot arm misses its
-placement target by some fraction of a millimetre. This project measures
-that miss with an independent camera rig and works out where it comes
-from. It then asks an engineering question: at which level of control is
-it cheapest to win the precision back? There are three places to close a
-loop on this arm: inside the servo (its own position loop, where only the
-gains can be changed), on a microcontroller (my own loop in C, talking to
-the servo over its serial bus), and outside the arm (the rig cameras,
-which see where the gripper really is). Each can fix different things at
-a different cost. The error budget is the diagnosis; it decides which
-level to attack, and the result is the repeatability before and after.
+**Pigeon-inspired motion compensation for a robot arm.** The goal: a low-cost open-source robot arm keeps its gripper level while the floor under it tilts. There is no stabilisation result yet.
 
-## The objective
+## Why a gripper must stay level on a moving base
 
-Measure the placement repeatability of the SO-101, a 5-joint arm with a
-gripper (six STS3215 servos), independently of the arm's own sensors;
-split that miss into its mechanical and control shares, predicted first
-and then measured; characterise what the servo's own loop and my own
-loop on an ESP32 can and cannot fix; then close the loop at the level
-the budget points to, and quantify the improvement before and after.
-One imitation-learning policy, trained before and after the fix, shows
-whether the precision underneath changes its success rate. No
-repeatability has been measured yet.
+Hold a full cup while walking across the deck of a rocking boat. Your body tilts with the boat, but your wrist turns the other way, so the cup stays level.
 
-## Why this project
+A robot arm has the same problem. Any rotation of its base passes along the chain of joints to the gripper unless one joint undoes it: the arm must sense the tilt and turn a joint by the opposite angle, fast. Any delay lets the tilt through.
 
-Physical AI — robots that combine perception, learning, and real-world
-action — is what pulls me toward this space in the first place. It's
-genuinely fast-moving right now: real commercial deployments already
-exist, not just demos — Ambi Robotics and Pickle Robot announced the
-first fully commercial truck-unloading-to-palletizing integration in
-mid-2026, Agility Robotics' Digit runs in live Amazon warehouses, and
-Boston Dynamics' Atlas is deployed at Hyundai. Humanoid platforms are
-moving from lab demonstrations toward real pilots too — Figure AI's
-robots have been tested on BMW's factory floor — though it's an honest,
-mixed picture rather than a clean success story: that same pilot
-reportedly ran at a fraction of human speed at first and needed a
-hardware redesign along the way. Market-size projections for the space
-vary by several times over depending which analyst you ask, which says
-more about how unsettled the space still is than about its actual size.
+## Where the same problem appears
 
-Separately from the market picture, there's a specific, concrete gap
-this project fills. The individual pieces it combines already exist on
-their own:
+**Pigeons.** On a moving platform, a pigeon's body turns while its head stays almost perfectly still against rotation, using its balance organ and a neck reflex. Vision mainly helps against translation [1].
 
-- **ISO 9283-style repeatability of low-cost arms, with external ground
-  truth.** PyRobot's test of the LoCoBot arm [1] measured 0.33–0.58 mm
-  per pose with motion capture (10 cycles per pose), and HELENE [2], a
-  3D-printed six-axis arm, measured 0.87 mm on a coordinate measuring
-  machine. A low-cost capstan-drive arm [6] measured 0.29–0.59 mm with a
-  dial indicator, rising with speed, and discussed backlash and
-  compliance only qualitatively. None of them splits the error into its
-  sources.
-- **Servo-level backlash of the STS3215**, the SO-101's own servo. An
-  open-source test stand [3] measured 0.62° unloaded and 1.30° under a
-  load of about 0.3 kgf.
-- **A benchmark of learned policies on the SO-101** [4]. Most failed
-  trials came from execution (unstable grasps, repetition loops) rather
-  than perception, but no hardware quantities were measured.
+**Legged and humanoid arms.** The legs move the body; the hand must not follow. Spot's *Arm Freeze* example holds the hand fixed in the world while the body moves [2]. On a humanoid, SEEC trains a controller to cancel the disturbance from the lower body: a physics model computes the compensating torque in simulation, and the learned controller is trained to reproduce it [3]. My third controller has a similar shape: physics model in training, learned controller on the hardware.
 
-I found no published multi-source error budget for an arm in this
-class, and no closed-loop correction with before/after numbers. There
-isn't even a public repeatability figure for a stock SO-101: a question
-asking for one in the official hardware repository is unanswered [5]. That's a real, specific, citable hole, not a market
-claim.
+**Tracked rescue robots.** The base pitches and jolts over rubble while the arm works. EMMa combines feedforward, for the motion it can predict, with feedback for the rest [4].
 
-I want to build genuine ability to work in this space and with this
-technology — not stake out a specific lane within it yet, just get
-real, hands-on capability and understanding.
+**Offshore arms and booms.** The ship rolls; the load must stay still relative to the turbine or platform. Planning for arms on ships is an established research topic [5]. STL's Neptune arm, built to carry people or equipment, compensates for the vessel's motion; a full-scale prototype was tested onshore in 2017 [6]. A patent on stabilising the end of a long boom asks for a tracker at 250 Hz or more, preferably 1,000 Hz [7]. It also warns that filtering the measurement adds delay, and the end-effector may then oscillate [8].
 
-## Who I am, and what this project trains
+**Beating-heart surgery.** The heart moves faster than the roughly 1 Hz a human hand can track [9]. A handheld robotic instrument moves with the tissue, so the surgeon works as if it were nearly still. It proved sensitive to delay, and an extended Kalman filter that compensates for the delay restored its performance [10].
 
-I'm David, a master's student in Mechanical Engineering (Robotics &
-Mechatronics) at KU Leuven, after a bachelor's at IST Lisbon. Before
-this project I had worked on a pneumatic soft snake robot and, during an
-internship at Siemens, built
-[describe2model](https://github.com/tucasteixeira-debug/describe2model),
-a framework linking control logic with physical models.
+**Camera gimbals** keep the image level while the mount moves.
 
-When I started, the strongest thing I had was the way I think: an
-academic formation that taught me to reason through a problem carefully.
-But I was honest with myself about what I lacked. I didn't yet have the
-maturity this field asks for, in many different ways: practical skills,
-knowledge, parts of the academic formation itself, AI and machine
-learning, simulation, and the experience of making a real system work.
-This project is my attempt to close at least part of that gap, by taking
-ownership of one hardware and software project from the first screw to
-the final number.
+The physics is shared: sense the motion, estimate it despite noise, and correct before the delay makes the correction useless.
 
-It works on me at several levels at once:
+## This project
 
-1. **Academic.** Forward and inverse kinematics, and the physics and
-   mathematics behind how the robot actually moves, worked through with
-   university courses as my reference: Georgia Tech ECE 4560, MIT 6.4210
-   *Robotic Manipulation* and Lynch & Park's *Modern Robotics*.
-2. **My own questions.** A free space to dig into whatever I'm curious
-   about, even when the question feels silly. For example: how can one
-   piece of hardware (a computer) command another (a servo) just because
-   I typed something on a keyboard? Following that question took me
-   through software, the operating system, serial communication and the
-   packets on the servo bus.
-3. **Coding.** Python and the MuJoCo simulator, C on an ESP32
-   microcontroller now, and C++ later.
-4. **Hardware integration.** Designing and building the independent
-   measurement rig, integrating its cameras into the whole build, and
-   making the hardware and the software work together as one system.
-5. **Design thinking.** Going from requirements to specifications, ideas,
-   trade-offs and finally a solution, and being able to defend each
-   decision. The rig, the test protocol and the level at which the loop
-   is closed are all chosen this way.
+This is the one-joint, one-axis version, on the SO-101: a 5-joint arm with a gripper, driven by six Feetech STS3215 hobby servos. Those servos make it hard in instructive ways: a position loop hidden inside each servo, a built-in speed ramp, gear play and delay on the serial bus.
 
-Along the way, AI agents act as my tutor and reviewer: they ask me
-questions, make me explain my reasoning and catch my mistakes.
+## The approach
 
-## What I'm building toward
+I work in an engineer's loop:
 
-This project is deliberately structured to force real skills in, by
-necessity, rather than studying them in isolation beforehand:
+1. **Specify** what "level enough" means for the task: the ball must stay in the dish.
+2. **Build** the simplest controller that could meet it.
+3. **Measure** it against the spec, with judges outside the loop: a laser on the gripper drawing on the wall, the ball, and a camera on the gripper. The loop's own sensor will always report "level", so it cannot be the judge.
+4. **When it falls short**, form a hypothesis about why (delay? friction? a poor estimate of the tilt?), check just that, fix it, and iterate.
 
-- **Full-stack technical maturity** — electronics, Linux, embedded
-  systems, CAD, and control theory, each pulled in exactly when the
-  build genuinely needs it
-- **Conceptual fluency across the stack** — computer architecture,
-  communication protocols, operating systems and the kernel, electronics,
-  and embedded control systems — not just the high-level robotics/ML
-  layer sitting on top of them
-- **A mature, deliberate AI-assisted workflow** — using agents and
-  Claude Code for real automation (build-log generation, recurring
-  tasks), not ad hoc prompting
-- **Real design judgment** — making and defending actual engineering
-  decisions (measurement-rig design, the eventual intervention, task
-  geometry) under real constraints, not following a prescribed path
-- **An honest, dated build log** — this repo itself, written as the
-  project happens rather than curated afterward
-- **A genuine springboard** — a rigorous, portfolio-grade result
-  relevant to physical-AI work, and a plausible foundation for further
-  graduate research
+Three controllers run on the same wrist joint, with everything else identical, so the comparison means something:
 
-## Where I'm starting from
+- the servo's own built-in loop;
+- my own real-time loop on an ESP32 microcontroller, fed by a motion sensor;
+- a controller trained in simulation on a model of the servo that I identify from measured data.
 
-Going in, my conceptual understanding across almost all of these areas
-is close to zero — not just hands-on skill, but the underlying concepts
-themselves: AI and machine learning, computer architecture, operating
-systems, and most of Linux. I have some real prior exposure to embedded
-control systems and electronics from earlier coursework, but it's
-limited, not a strong foundation to build the rest from. The gap between
-that starting point and what full-stack physical-AI work actually
-demands is the real subject of this log, not something to smooth over.
+My own loop is climbed only as far as the problem forces: proportional–derivative control first, then feedforward from the sensed tilt, then a Kalman filter, then a fix for delay, and model predictive control only if the logs show the motor at its limit.
 
-## How I'm approaching it
+## Who is building it
 
-One integrated build, not a series of separate exercises — every area
-above gets pulled in only once the project genuinely needs it, learned
-by doing rather than pre-studied. The measure of success isn't a flashy
-end result; it's whether the engineering underneath it — the debugging,
-the design choices, the honest dead ends — actually holds up.
+I'm David Teixeira, a master's student in Mechanical Engineering (Robotics and Mechatronics) at KU Leuven, after a bachelor's at IST Lisbon. Before this I worked on a pneumatic soft snake robot and, during an internship at Siemens, built [describe2model](https://github.com/tucasteixeira-debug/describe2model). I started this project with almost no experience in embedded code, control or machine learning and am using it to close that gap on real hardware. AI tools act as my tutor and reviewer.
+
+The first version of this project (autumn 2026) built a camera rig to measure the arm's placement precision; it is kept in [`archive/`](archive/).
 
 ## References
 
-1. A. Murali et al., "PyRobot: An Open-source Robotics Framework for
-   Research and Benchmarking", arXiv:1906.08236, 2019, §4.2.
-   <https://arxiv.org/abs/1906.08236>
-2. Herbst, Suppelt, Schäfer, Chadda, Kupnik, "HELENE: Six-Axis
-   Accessible Open-Source 3D-Printed Robotic Arm for Research and
-   Education", *Hardware* 3(3):7, 2025. <https://www.mdpi.com/2813-6640/3/3/7>
-3. B. Kotov, "An open-source test stand for backlash measurement in
-   low-cost UART servo motors", *HardwareX* 26, e00767, 2026.
-   <https://doi.org/10.1016/j.ohx.2026.e00767>
-4. Y. Yu, X. Qiu, "Benchmarking Vision-Language-Action Models on SO-101:
-   Failure and Recovery Analysis", arXiv:2606.08881, 2026.
-   <https://arxiv.org/abs/2606.08881>
-5. TheRobotStudio/SO-ARM100, issue #181, "What positional repeatability
-   should I expect from a stock SO-ARM101".
-   <https://github.com/TheRobotStudio/SO-ARM100/issues/181>
-6. Chebly, Little, Perera, Abedeen, Suzuki, Kim, "Strong, Accurate,
-   and Low-Cost Robot Manipulator", arXiv:2507.15693, 2025.
-   <https://arxiv.org/abs/2507.15693>
+1. L. M. Theunissen, N. F. Troje, "Head Stabilization in the Pigeon: Role of Vision to Correct for Translational and Rotational Disturbances", *Frontiers in Neuroscience* 11, 2017. <https://doi.org/10.3389/fnins.2017.00551>
+2. Boston Dynamics, Spot SDK, "Arm Freeze Hand in Body / World" example. <https://dev.bostondynamics.com/python/examples/arm_freeze/readme>
+3. J. Jang et al., "SEEC: Stable End-Effector Control with Model-Enhanced Residual Learning for Humanoid Loco-Manipulation", 2025. <https://arxiv.org/abs/2509.21231>
+4. Y. Wang et al., "EMMa: End-Effector Stability-Oriented Mobile Manipulation for Tracked Rescue Robots", 2026. <https://arxiv.org/abs/2604.08292>
+5. P. J. From et al., "Motion planning and control of robotic manipulators on seaborne platforms", *Control Engineering Practice* 19(8), 2011. <https://doi.org/10.1016/j.conengprac.2011.04.007>
+6. E. Maslin, "A Robotic Reach in Offshore Wind", *Marine Technology News*, 2022. <https://www.marinetechnologynews.com/news/robotic-reach-offshore-624371>
+7. US 12,073,150 B2, Fastbrick IP, 2024. <https://patents.google.com/patent/US12073150B2/en>
+8. US 12,175,164 B2, Fastbrick IP, 2024. <https://patents.google.com/patent/US12175164B2/en>
+9. S. G. Yuen et al., "Robotic Force Stabilization for Beating Heart Intracardiac Surgery", MICCAI 2009. <https://doi.org/10.1007/978-3-642-04268-3_4>
+10. S. G. Yuen et al., "Robotic Motion Compensation for Beating Heart Intracardiac Surgery", *Int. J. Robotics Research* 28(10), 2009. <https://pmc.ncbi.nlm.nih.gov/articles/PMC2860971>

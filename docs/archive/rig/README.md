@@ -10,7 +10,7 @@
   v4 leaves ≈ 0.4 mm after print shrink (< 1°).
 
 Two-camera rig that watches one point on the SO-101 gripper (the fixed-jaw tip) in the
-"best" pose. Design process: [`PROGRESS.md`](../../PROGRESS.md). Geometry: `rig.py` (build123d; every
+"best" pose. Design process: [the autumn 2026 log](../progress_autumn_2026.md). Geometry: `rig.py` (build123d; every
 measurement and every tolerance is named at the top; `python rig.py --check` prints all fits).
 
 **v3 (9 Nov)** = v2d re-verified against the real cameras. What changed and why is in the

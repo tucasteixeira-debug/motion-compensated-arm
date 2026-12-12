@@ -1,142 +1,83 @@
-# SO-101: Closing the Loop
+# Pigeon-inspired motion compensation for a robot arm
 
-A €200 open-source robot arm misses its placement target by some fraction of a millimetre. This project measures that miss with an independent camera rig and works out where it comes from. It then asks an engineering question: at which level of control is it cheapest to win the precision back? The diagnosis decides where to close the loop, and the result is the arm's repeatability before and after.
+**The goal: a low-cost robot arm keeps its gripper level, and keeps carrying, while the floor under it tilts.** The idea comes from the way a pigeon holds its head still: sense the motion and cancel it fast, here with a motion sensor and one joint. I borrow the problem and the reflex idea, not the biology. I am building the reflex three ways on the same wrist joint:
+- the servo's own built-in loop;
+- my own real-time loop in C++ on a microcontroller;
+- a controller trained in simulation on a model of the servo that I identify from data.
 
-**Jump to:** [What it is](#what-this-project-is) · [Why](#why-it-exists) · [Who](#who-is-building-it) · [Done so far](#what-has-been-done) · [Key decisions](#key-decisions) · [Next](#what-comes-next) · [Method](#method) · [Where to find what](#where-to-find-what)
-
-<p align="center">
-  <img src="docs/media/so101_pair_assembled_front.jpg" alt="The SO-101 leader and follower arms, assembled" width="480">
-  <br>
-  <em>The SO-101 pair: the leader (moved by hand) and the follower (the arm being measured).</em>
-</p>
-
-> **Status (2026-11-29):** both arms are assembled, calibrated and teleoperating, and the full 3D forward kinematics is validated in simulation. The first prototype of the measuring rig has been set up next to the arm. On the embedded bench, a spare servo answers and moves from my own C code on an ESP32 microcontroller. **No repeatability has been measured yet.**
-
-## What this project is
-
-The SO-101 is a 5-joint arm with a gripper, driven by six Feetech STS3215 servos and built by The Robot Studio and Hugging Face for the LeRobot framework. It has become a standard low-cost platform for learning robot manipulation.
-
-When it misses, the miss has several possible sources: mechanical (backlash, the free play in gears and joints, and compliance, the bending of parts under load), control (how the servos are tuned) and, when a learned policy drives the arm, the policy itself. An error budget splits the total miss into these shares, so that the fix goes where the error actually is.
-
-There are three places to close a loop on this arm:
-- **A, inside the servo:** its own position loop. Only its gains can be changed; it costs nothing.
-- **B, on a microcontroller:** my own loop in C on an ESP32, reading and commanding the servo over its serial bus.
-- **C, outside the arm:** the rig cameras, which see where the gripper really is.
-
-Each level sees a different part of the error. The servo's sensor sits on its output shaft, so levels A and B are blind to everything after it: play at the horns and brackets, bending of the links, slop in the gripper. Only level C sees the tip itself, but it is the slowest and the most expensive.
-
-The objectives:
-1. Measure the placement repeatability of the SO-101 with ground truth independent of the arm's own sensors.
-2. Decompose that miss into its mechanical and control shares, predicted first and then measured.
-3. Characterise the control levels: the servo's own loop (step responses, a fitted joint model) and my own loop on an ESP32 (with a timing budget for the serial bus).
-4. Close the loop at the level the budget points to, with repeatability measured before and after.
-5. Train one imitation-learning policy (a controller learned from human demonstrations) before and after the fix, to see whether the precision underneath changes its success rate.
-
-## Why it exists
-
-I found no published figure for how precisely a stock SO-101 places an object; a question asking for it in the official hardware repository is still unanswered. Published work on arms in this class reports one repeatability number without splitting it, gives backlash for the servo alone, or blames failures on execution without measuring any hardware quantity.
-
-I found no published comparison, with numbers on one arm, of what each control level buys and what it costs. The same question faces anyone building on cheap actuators: is it better to tune the servo, write your own controller or add a camera? The prior work and its citations are in [`docs/about.md`](docs/about.md#why-this-project).
-
-## Who is building it
-
-I'm David, a master's student in Mechanical Engineering (Robotics & Mechatronics) at KU Leuven, after a bachelor's at IST Lisbon. Before this I worked on a pneumatic soft snake robot and, during an internship at Siemens, built [describe2model](https://github.com/tucasteixeira-debug/describe2model). I started this project near zero in much of the stack it needs, and I am using it to take ownership of one hardware and software system from the first screw to the final number. AI agents act as my tutor and reviewer.
-
-More on my motivation and starting point: [`docs/about.md`](docs/about.md).
-
-## What has been done
+Then I push each one until the ball in a dish on the gripper rolls out.
 
 <p align="center">
-  <img src="docs/media/rig_v4_prototype_setup.jpg" alt="First prototype of the two-camera measuring rig next to the SO-101 follower arm" width="480">
+  <img src="docs/media/so101_pair_assembled_front.jpg" alt="The SO-101 leader and follower arms" width="480">
   <br>
-  <em>First prototype of the measuring rig (23 Nov 2026): two cameras watch the gripper tip from the side and the front.</em>
+  <em>[To be replaced by Clip 3: the gripper camera's view, the servo's own loop against mine, side by side.]</em>
 </p>
 
-The arms are built and teleoperating, and the forward kinematics is checked against the official MuJoCo model. The two-camera rig was designed from written requirements, printed and set up next to the arm; its first views showed what the next iteration must fix (lighting on white plastic, the webcam's working distance, a placement reference). On the bench, my own C code on an ESP32 sends packets to a spare servo, reads its reply and moves it.
+> **Status (11 Dec 2026):** arms built and teleoperating. A spare servo runs on my own C code on an ESP32: a full position read takes 0.33 ms, and the servo updates its position about every 1.0 ms. **No stabilisation result yet**: the first milestone (servo model and timed loop) is due February 2027.
 
-The project is split into gates. Each ends in a result that can be shown, so the project is complete up to whichever gate it reaches.
+## The problem
 
-| Gate | Target date | Result | Status |
-|---|---|---|---|
-| Groundwork | Sep–Oct 2026 | Arms assembled and calibrated; servo bus understood; forward kinematics validated in simulation | ✅ Done |
-| Embedded bench | Nov 2026 on | A spare servo driven from my own C code on an ESP32 (packets sent, reply read back) | In progress |
-| G1 First measured miss | Dec 2026 | Scripted motion to one pose, 30 cycles, measured by the camera rig; repeatability per ISO 9283, with a written prediction first | Next |
-| G2 Anatomy | Feb 2027 | Where the miss comes from, predicted vs measured; a fitted model of the joint; a timing budget for the bus; a baseline learned policy | Planned |
-| G3 Closing the loop | Mar 2027 | The level chosen from the budget; repeatability before and after; my own loop vs the servo's loop on the bench | Planned |
-| G4 | Apr 2027 | The same policy after the fix; write-up | Planned |
-| Stretch | later | ROS 2 driver | Only if time remains |
+Keeping a tool or a camera steady on a moving base is a real problem in several places:
+- **arms on legged robots:** Spot's arm can hold its hand fixed in the world while its body moves;
+- **robots and cranes on ships**, against wave motion;
+- **camera and sensor gimbals** on vehicles.
 
-The dated record, with numbers and figures: [`PROGRESS.md`](PROGRESS.md).
+Birds solved it long ago. Pigeons on a moving platform keep their head almost perfectly level against rotation, using their balance organ and a neck reflex.
+
+This project is the one-joint version of that problem, on a low-cost open-source arm with hobby servos. Those servos make it hard in instructive ways: a hidden position loop, a built-in speed ramp, gear play and delay. The questions are engineering ones. How level can the gripper stay? What limits it? Which approach gets past that limit with the least complexity?
+
+## Why this is hard
+
+- **Knowing the tilt in real time.** The command is late, and no real system knows its disturbance's command. Accelerometers are fooled by the arm's own swinging and gyroscopes drift, hence an estimator. (Ships carry motion reference units for this.)
+- **Bandwidth is a delay problem.** A perfect correction that comes τ late leaves 2·sin(π·f·τ) of the tilt. At 100 ms it stops helping at 1.67 Hz; at 20 ms, at 8.3 Hz. (A boom-stabilising patent asks for tip tracking at 250 Hz, preferably 1,000 Hz.)
+- **The actuator.** As in any cheap geared arm, the rotor's inertia times the gear ratio squared dominates. The motor's time constant is about 23–49 ms (datasheet estimate), plus friction and gear play, so it is identified from data first.
+- **Choosing the controller**, with a fair comparison: the built-in loop at its best settings. (Humanoid arms now mix physics models and learning.)
+- **The arm's own movement is a second disturbance.** The encoders see it, so it can be cancelled early. (Tracked rescue robots do this for their base.)
+- **The setup.** The floor must carry the arm: a see-saw near the centre of mass. (Offshore arms are tested on ship-motion simulators.)
+- **Judging honestly.** The loop's own sensor always says "level", so the judges are outside. (Industrial robots are checked with external trackers.)
+
+This bench is one joint and one axis: the same physics in miniature, measured, not a claim of equivalence with the systems above. ([Sources](docs/about.md#references))
+
+## The approach
+
+1. **Specify** what "level enough" means for the task (the ball must stay in the dish).
+2. **Build** the simplest controller.
+3. **Measure** it against that spec, with judges the controller cannot fool: a laser on the gripper drawing on the wall, the ball, the gripper camera.
+4. **When it falls short,** form a hypothesis about why (delay? friction? the estimate of the tilt?), check just that, fix it, and iterate.
+
+My own loop is climbed only as far as the problem forces: proportional–derivative control, then feedforward from the sensed tilt, then a Kalman filter, then a delay fix, and model predictive control only if the logs show the motor at its limit.
+
+## Milestones
+
+| | When | What exists |
+|---|---|---|
+| G1 | Feb 2027 | The servo identified from data and checked on a run it was not fitted to; my loop running on time on the ESP32 |
+| G2 | Mar 2027 | Three controllers on the bare servo, on one plot |
+| G3 | May 2027 | The arm on the tilting floor, the motion sensor and my estimator; how far each controller keeps the ball in |
+| G4 | May 2027 | The carry: the arm moves the ball from A to B while the floor tilts more and more, filmed through the gripper camera |
 
 ## Key decisions
 
-| Decision | Why | More |
-|---|---|---|
-| Measure with an independent camera rig, not the arm's own sensors | The servo stops when its own encoder reads the goal, so it reports "arrived" by construction | [`hardware/rig/`](hardware/rig/) |
-| Measure the tip relative to tags fixed to the table | Repeatability needs only positions relative to a fixed reference, and the tags absorb small camera shifts | [`PROGRESS.md`](PROGRESS.md) |
-| Write the servo code by hand, in C on a microcontroller | My own loop (level B) needs timing I control and understand down to the bytes on the bus | [`esp32/`](esp32/) |
-| Test on a spare servo on the bench before the arm | Gain changes and new modes are tried where a mistake cannot damage the arm | [`esp32/`](esp32/) |
-| Choose where to close the loop from the budget | Each level fixes different errors at a different cost; the measured anatomy decides | [Method](#method) |
-| Scripted motion first, a learned policy last | A policy adds its own variance; the hardware's share must be known first | [`experiments/`](experiments/) |
+From February, each will be recorded with the plot that decided it in `DECISIONS.md`. The first ones:
 
-## What comes next
+| Decision | Why |
+|---|---|
+| One joint, three controllers, everything else identical | Only then does the comparison mean anything |
+| My loop runs on a microcontroller, not the laptop | Delay is what lets the tilt through, so the loop's timing must be measured and owned |
+| Cancel the tilt directly (feedforward), not learn its rhythm | The tilt is sensed, so there is no need to wait for the error it causes |
+| Judges outside the loop (laser, ball, camera) | The loop's own sensor will always report "level" |
 
-- **December 2026, Gate 1:** a noise test of the rig itself, then the first measured miss: 30 cycles to the test pose, with a written prediction first.
-- **December 2026, bench:** read the servo's position back over the bus and record its step responses at three gain settings.
-- **February 2027, Gate 2:** the anatomy of the miss, predicted against measured, with a fitted joint model, a timing budget for the bus and a baseline learned policy.
+## Who is building it
 
-## Method
-
-The same arm, measured in five steps:
-1. **Scripted motion:** a fixed, non-learned move repeated to one pose. This gives the miss.
-2. **Bench tests on a spare servo:** step responses, a fitted joint model, the bus timing, and my own loop against the servo's.
-3. **The anatomy:** each source's share, predicted from the bench and the kinematics, then measured on the arm.
-4. **Close the loop** at the level the budget points to, and measure the repeatability before and after.
-5. **One learned policy**, trained before and after the fix.
-
-If the error sources are roughly independent, their variances add and each share can be estimated by subtraction. That independence is an assumption to check against the data.
-
-Rules I hold myself to:
-- Precision is never judged with the arm's own encoders or cameras, only with the separate rig.
-- Repeatability is reported per ISO 9283, the industrial standard for robot performance tests: RP = l̄ + 3S over repeated cycles to the same pose.
-- Every measured number gets a written prediction first; the gap is part of the result.
-- Each derivation is checked against the official SO-101 model in the MuJoCo simulator before it is trusted on the arm.
-
-Honest limits: my own loop runs through a serial bus, not inside the motor driver, so its speed will be modest. Bench results predict the arm only through a model, and every prediction is checked on the arm.
-
-Tools: Python and MuJoCo, C on an ESP32 now, C++ later. I use university courses as references (Georgia Tech ECE 4560, MIT 6.4210, Lynch & Park's *Modern Robotics*); how I learn is described in [`PROGRESS.md`](PROGRESS.md#how-i-learn-method-and-references).
+David Teixeira, master's student in Mechanical Engineering (Robotics and Mechatronics) at KU Leuven, after a bachelor's at IST Lisbon. Before this: a pneumatic soft snake robot (microcontroller and pneumatics), and an internship at Siemens where I built [describe2model](https://github.com/tucasteixeira-debug/describe2model). I started this project with almost no experience in embedded code, control or machine learning. I built it to close that gap myself, on real hardware, making the choices and trade-offs along the way. It is also something I enjoy a lot. AI tools act as my tutor and reviewer.
 
 ## Where to find what
 
-| If you want… | Go to |
+| | |
 |---|---|
-| What has been done, with dates, numbers and figures | [`PROGRESS.md`](PROGRESS.md), newest first |
-| The motivation, the prior work with full citations, and my background | [`docs/about.md`](docs/about.md) |
-| The physical platform, its bring-up and the measuring rig | [`hardware/`](hardware/) |
-| My C code on the ESP32 and the servo bench | [`esp32/`](esp32/) |
-| The experimental conditions and, later, their results | [`experiments/`](experiments/) |
-| Study exercises (derived by hand, coded, checked in simulation) | [`sim/exercises/`](sim/exercises/) |
-| Simulation setup (MuJoCo, the official SO-101 model) | [`sim/`](sim/) |
-| Code for the real arm, measurement and analysis | [`src/`](src/) |
-
-```
-.
-├── README.md          you are here
-├── PROGRESS.md        dated log: achieved, studied, still open
-├── docs/              about.md, figures in media/, the report later
-├── hardware/          platform, bring-up status, measuring rig
-├── esp32/             C code on the ESP32: the servo bench
-├── sim/               MuJoCo setup and study exercises
-├── experiments/       one folder per condition (01–05)
-└── src/               project code
-```
-
-Every folder has its own README saying what is in it and what state it is in.
-
-## The report
-
-Not written yet. It will live in [`docs/`](docs/) and be linked here once the measurements exist. It will follow the method: the miss, the bench, the anatomy, the loop closed and its effect, and the policy before and after.
-
-## How this log is written
-
-I draft the log entries from my private working notes with an AI-assisted workflow (Claude Code and a custom documentation skill). I review and approve each entry by hand before it is committed.
+| Milestone notes: what was specified, tried, failed and changed | [`PROGRESS.md`](PROGRESS.md) |
+| The problem, real-world cases and references | [`docs/about.md`](docs/about.md) |
+| Decisions, each with its plot | `DECISIONS.md` (from February) |
+| C and C++ on the ESP32 | [`esp32/`](esp32/) |
+| Simulation and study exercises | [`sim/`](sim/) |
+| Platform and bring-up | [`hardware/`](hardware/) |

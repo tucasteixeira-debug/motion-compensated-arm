@@ -1,18 +1,18 @@
 # esp32/
 
-My own C code on an ESP32 microcontroller, talking to a spare Feetech STS3215 servo on the bench. This is levels A and B of the project: first characterising the servo's own position loop, later replacing it with a loop of my own. I write the C code by hand, one step at a time.
+My own C code on an ESP32 microcontroller, talking to a spare Feetech STS3215 servo on the bench. Here I first characterise the servo's own position loop, then build the real-time loop that keeps the gripper level. I write the C code by hand, one step at a time.
 
 ## Projects
 
-Each folder is one ESP-IDF project (Espressif's framework for the ESP32), numbered in the order I built them.
+Each folder is one ESP-IDF project (Espressif's framework for the ESP32), numbered in the order I built them. Folders marked "local only" are not in the repo yet.
 
-| Folder | What it does | In the repo |
+| Folder | What it shows | Key number |
 |---|---|---|
-| `00_toolchain_test` | The ESP-IDF hello-world example, built and flashed to check the toolchain | local only |
-| [`01_hello`](01_hello/) | First C program: an 8-bit counter that wraps from 255 to 0 | yes |
-| `02_gpio_timing` | A square wave on GPIO 33 from a periodic timer, measured on a logic analyser | local only |
-| `03_uart_loopback` | The UART (serial port) set up and checked in loopback on the logic analyser | local only |
-| [`04_servo_ping`](04_servo_ping/) | Sends PING to the servo, reads and prints its reply; torque off on the BOOT button | yes |
+| [`01_hello`](01_hello/) | First C program: an 8-bit counter | Wraps from 255 to 0 |
+| `02_gpio_timing` (local only) | A square wave on GPIO 33 from a periodic timer, measured on a logic analyser | 500.035 µs average half-period for a 500 µs target; jitter at the analyser's 0.04 µs resolution |
+| `03_uart_loopback` (local only) | The UART (serial port) sending `0x55` to itself, the bits seen on the analyser | 8.66 µs per bit measured at 115,200 baud, 8.68 µs predicted |
+| [`04_servo_ping`](04_servo_ping/) | PING to the servo, reply read back and printed; torque off on the BOOT button | Reply `FF FF 01 02 00 FC`; round trip 0.28 ms |
+| `05_step_response` (local only) | Position read, timed and recorded during a commanded step | Position read 0.33 ms; the servo updates its position about every 1.0 ms; a 1,996-count step takes 1.26 s, limited by the servo's built-in ramp (about 5,000 counts/s²) |
 
 [`components/feetech/`](components/feetech/) is shared code for the servo's packet protocol. For now it holds one function, `feetech_checksum`, which computes the last byte of every packet. `04_servo_ping` uses it.
 
@@ -36,4 +36,4 @@ idf.py -p PORT flash monitor
 
 ## Status
 
-The servo answers PING (`FF FF 01 02 00 FC`) and has moved from packets written in my own C code. The version of `04_servo_ping` that uses the `feetech` component builds but has not been flashed yet. Next: read the servo's position back over the bus, then record step responses at three gain settings.
+The spare servo is read and commanded from my own C code. The step responses show that the servo follows a planned speed ramp, not a plain position step. Next: identify a model of the servo from data and run my own loop on a fixed period.
