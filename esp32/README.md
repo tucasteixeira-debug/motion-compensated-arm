@@ -1,6 +1,6 @@
 # esp32/
 
-My own C code on an ESP32 microcontroller, talking to a spare Feetech STS3215 servo on the bench. Here I first characterise the servo's own position loop, then build the real-time loop that keeps the gripper level. I write the C code by hand, one step at a time.
+My own C and C++ code on an ESP32 microcontroller, talking to a spare Feetech STS3215 servo on the bench. Here I first characterise the servo's own position loop, then build the real-time loop that keeps the gripper level. I write the code step by step, with an AI assistant as reviewer; where it wrote a corrected version, the folder's README says so.
 
 ## Projects
 
@@ -13,8 +13,11 @@ Each folder is one ESP-IDF project (Espressif's framework for the ESP32), number
 | `03_uart_loopback` (local only) | The UART (serial port) sending `0x55` to itself, the bits seen on the analyser | 8.66 µs per bit measured at 115,200 baud, 8.68 µs predicted |
 | [`04_servo_ping`](04_servo_ping/) | PING to the servo, reply read back and printed; torque off on the BOOT button | Reply `FF FF 01 02 00 FC`; round trip 0.28 ms |
 | `05_step_response` (local only) | Position read, timed and recorded during a commanded step | Position read 0.33 ms; the servo updates its position about every 1.0 ms; a 1,996-count step takes 1.26 s, limited by the servo's built-in ramp (about 5,000 counts/s²) |
+| [`06_direct_drive`](06_direct_drive/) | The servo's own loop bypassed: motor voltage commanded directly, first run | No servo watchdog seen in 5 s of silence |
+| [`07_direct_drive_run2`](07_direct_drive_run2/) | Speed against voltage at 14 duty levels, supply voltage logged | 2.39 V per rad/s; speed stops rising at about 97 % duty |
+| [`08_servo_class`](08_servo_class/) | The same test through a C++ class that limits the duty | Within 1 % of run 2 from 40 to 96 % duty |
 
-[`components/feetech/`](components/feetech/) is shared code for the servo's packet protocol. For now it holds one function, `feetech_checksum`, which computes the last byte of every packet. `04_servo_ping` uses it.
+[`components/feetech/`](components/feetech/) is shared code for the servo's packet protocol. For now it holds one function, `feetech_checksum`, which computes the last byte of every packet. The servo projects from `04` on use it.
 
 ## Wiring
 
@@ -36,4 +39,4 @@ idf.py -p PORT flash monitor
 
 ## Status
 
-The spare servo is read and commanded from my own C code. The step responses show that the servo follows a planned speed ramp, not a plain position step. Next: identify a model of the servo from data and run my own loop on a fixed period.
+The spare servo runs from my own C++ class with the motor voltage commanded directly. Next: how fast the motor reaches its speed, a model checked on a run it was not fitted to, then my own loop on a fixed period.
