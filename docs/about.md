@@ -32,7 +32,29 @@ It is one joint and one axis, on an SO-101: a 5-joint arm with a gripper, driven
 
 I specify what "level enough" means, derive it by hand, build the simplest controller that could meet it, and measure it with judges outside the loop: a laser on the wall, the ball, a camera. When it misses, I test one hypothesis at a time.
 
-Three controllers share the same wrist joint: the servo's own loop, my own real-time loop on an ESP32, and one trained in simulation on a servo model I identify from data. My loop starts as proportional–derivative control. Feedforward from the sensed tilt, a Kalman filter, a fix for delay and model predictive control are added only if the logs call for them. The main challenges and decisions are in the [README](../README.md#main-challenges-and-what-each-one-teaches).
+Three controllers share the same wrist joint: the servo's own loop, my own real-time loop on an ESP32, and one trained in simulation on a servo model I identify from data. My loop starts as proportional–derivative control. Feedforward from the sensed tilt, a Kalman filter, a fix for delay and model predictive control are added only if the logs call for them. 
+## Main challenges
+
+| Challenge | Why it is hard | What I work through |
+|---|---|---|
+| Knowing the tilt in real time | Accelerometers are fooled by the arm's own swinging; gyroscopes drift | Sensor fusion, a Kalman filter |
+| Delay | A perfect correction that comes τ late still leaves 2·sin(π·f·τ) of the tilt. At 100 ms it stops helping at 1.67 Hz; at 20 ms, at 8.3 Hz | Real-time embedded code, timing measured on a logic analyser |
+| The actuator | The rotor's inertia, times the gear ratio squared, dominates the joint; friction and gear play add to it | Motor physics, identifying a model from data |
+| Choosing the controller | Each step up costs complexity, and the comparison must be fair | Feedback, feedforward, a learned controller, trade-offs |
+| The arm's own motion | Carrying the ball moves the other joints, which tilts the gripper too | Kinematics, cancelling a known disturbance early |
+| The setup | A hobby servo must tilt the floor with the whole arm on it | Statics and dynamics, simple mechanical design |
+| Judging honestly | The controller's own sensor always reports "level" | Outside judges: a laser on the wall, the ball, a camera |
+
+## Decisions and their cost
+
+| Decision | Instead of | What it buys | What it costs |
+|---|---|---|---|
+| One joint, one axis | Stabilising the whole arm in 3D | Depth: every effect can be measured and explained | Translation is not cancelled |
+| My loop on a microcontroller | Python on the laptop over USB | Timing I can measure and own | Everything written in C and C++ myself |
+| Command the motor voltage directly | Tuning the servo's built-in loop | No hidden ramp or lag | I must model the motor and write my own safety stop |
+| Cancel the sensed tilt directly | Learning the tilt's rhythm over many cycles | Works on motion that never repeats | Depends on a good tilt estimate |
+| Hobby servos already on the arm | Torque-controlled actuators | Cheap, and hard in instructive ways | No current or torque control |
+| Changing the project in December | Finishing the autumn camera rig | A task with a clear failure, and room for control | The autumn's rig work set aside ([archive](archive/)) |
 
 ## Who is building it
 

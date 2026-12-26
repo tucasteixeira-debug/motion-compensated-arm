@@ -1,127 +1,74 @@
 # Pigeon-inspired motion compensation for a robot arm
 
-**A robot arm should keep doing its job while the ground under it moves.** This project builds that ability at small scale. A low-cost arm stands on a floor that tilts back and forth; one wrist joint has to keep the gripper level, so a ball in a dish on the gripper stays put while the arm carries it. I build the wrist's reflex three ways and push each one until the ball rolls out.
+**The goal: a low-cost robot arm keeps its gripper level while the floor under it tilts.** One wrist joint does the work, and I build its control loop from the motor up.
 
 <p align="center">
-  <img src="docs/media/problem_sketch.svg" alt="Side view: an arm on a tilting floor; the wrist turns against the tilt so a ball in a dish on the gripper stays level" width="720">
+  <img src="docs/media/problem_sketch.svg" alt="Side view: an arm on a tilting floor; the wrist turns against the tilt so a ball in a dish on the gripper stays level" width="640">
   <br>
-  <em>Figure 1. The problem in one picture (a sketch, not a result).</em>
+  <em>The goal (a sketch, not a result): the floor tilts, the wrist cancels it, the ball stays in the dish.</em>
 </p>
 
-> **Status (12 Dec 2026): no stabilisation result yet.** The arms are built and teleoperating. A spare servo runs from my own C code on an ESP32. The motor model is derived on paper, and its first bench test (speed against voltage) is next. First milestone: February 2027.
+> **Status, 26 December 2026.** The servo runs from my own C++ class on an ESP32, and its speed is measured against voltage. Nothing is stabilised yet. Next: a servo model checked on data it was not fitted to (February 2027).
 
-## The real-world problem
+## Results so far
 
-Robots are leaving flat factory floors, and the bases they stand on move.
+| Question | Result | Data |
+|---|---|---|
+| How fast does the servo turn for a given voltage? | A straight line from 20 to 80 % duty: **2.39 V per rad/s**, against 2.38 estimated from the datasheet and 2.30 to 2.34 computed from [published models](https://github.com/Rhoban/bam) of the same servo | [run 2](esp32/07_direct_drive_run2/) |
+| Where does that line end? | At about **97 % duty**. Above it the speed stops rising, while the servo still reports 100 % | [run 2](esp32/07_direct_drive_run2/) |
+| Does my C++ class drive the servo like the plain C version? | **Within 1 %** from 40 to 96 % duty. At 20 % it is 3.1 % off, still unexplained | [run 3](esp32/08_servo_class/) |
 
-- **Humanoid and legged robots.** Walking shakes the hand. A 2025 paper titled "Hold My Beer" calls stabilising a full cup during walking "far from solved": the legs need slow, robust control, while the hand needs fast, precise control [1]. Other groups train controllers to cancel the disturbance from the lower body [2] or to keep a tray level while a humanoid walks [3].
-- **Offshore.** People and cargo have to cross from a rolling ship to a fixed wind turbine. Motion-compensated gangways measure the ship's motion and cancel it with six hydraulic cylinders, so the walkway stays still relative to the turbine [4]. A patent on stabilising the tip of a long boom asks for tracking at 250 Hz or more, preferably 1,000 Hz, and warns that filtering the measurement adds delay and can make the tip oscillate [5].
-- **Surgery.** A beating heart moves faster than a surgeon's hand can follow, about 1 Hz [6]. One research instrument moves with the tissue, and it needed a Kalman filter to make up for its own delay [7].
-- **Pigeons.** On a moving platform, a pigeon's body turns while its head stays almost perfectly still against rotation, through its balance organ and a neck reflex [8]. That is where the title comes from: I borrow the problem and the reflex idea, not the biology.
+<p align="center">
+  <img src="docs/media/run3_vs_run2.png" alt="Three plots comparing run 3 with run 2: joint speed against duty, the difference in percent, and the duty the servo received when the class limits it to 97 percent" width="820">
+  <br>
+  <em>The C++ class against the plain C program on one bare servo, one run each. Right: the class cuts any request above 97 %, confirmed by the servo's own load register.</em>
+</p>
 
-All four share one structure: **sense the base's motion, cancel it at the far end, and do it before the delay spoils the correction.**
+## Why it matters
 
-**What this bench is, honestly.** It is one joint and one axis, with hobby servos that cost about $22 each. It cancels rotation only: the gripper still shifts 1 to 2.6 cm as the floor tilts 2° to 5°, and one joint cannot fix that. The tilt is a clean, repeated motion, not waves or footsteps. So this is not a small version of those systems. It is the same physics, measured on hardware I can take apart: delay, estimation and a difficult actuator.
+Robots are leaving flat floors. Walking shakes a humanoid's hand, and [holding it steady while walking is "far from solved"](https://arxiv.org/abs/2505.24198). Offshore gangways [cancel a ship's motion](https://repository.tudelft.nl/file/File_563caee9-8442-4e09-a295-cac35e87666d) so people can cross. A pigeon [holds its head still](https://doi.org/10.3389/fnins.2017.00551) while its body turns.
 
-## What I am building
+All of them sense the base, cancel its motion at the far end, and race against delay. This bench has the same problem on one joint and one axis, small enough to take apart. More in [`docs/about.md`](docs/about.md).
+
+## How it works
 
 ```mermaid
 flowchart LR
-  IMU[Motion sensor on the gripper] --> EST[Estimator: tilt angle]
-  ENC[Joint encoders] --> CTRL
+  IMU[Motion sensor] --> EST[Tilt estimate]
   EST --> CTRL[Controller on an ESP32]
+  ENC[Joint angle] --> CTRL
   CTRL -->|motor voltage| SERVO[Wrist servo]
   SERVO --> GRIP[Gripper, dish and ball]
 ```
 
-Three controllers run on the same wrist joint, with everything else identical:
+Three controllers will run on the same joint: the servo's **built-in loop**, **my own loop** in C++, and one **trained in simulation** on my measured servo model. The score is the tilt frequency at which the ball leaves the dish.
 
-1. **the servo's own built-in loop**, at its best settings;
-2. **my own real-time loop** in C++ on the ESP32, commanding the motor voltage directly;
-3. **a controller trained in simulation**, on a model of the servo that I identify from data.
+## Decisions
 
-The result will be one number per controller: the tilt frequency at which the ball leaves the dish.
-
-## Main challenges, and what each one teaches
-
-| Challenge | Why it is hard | What I work through |
+| Decision | What it buys | What it costs |
 |---|---|---|
-| Knowing the tilt in real time | Accelerometers are fooled by the arm's own swinging; gyroscopes drift | Sensor fusion, a Kalman filter |
-| Delay | A perfect correction that comes τ late still leaves 2·sin(π·f·τ) of the tilt. At 100 ms it stops helping at 1.67 Hz; at 20 ms, at 8.3 Hz | Real-time embedded code, timing measured on a logic analyser |
-| The actuator | The rotor's inertia, times the gear ratio squared, dominates the joint; friction and gear play add to it | Motor physics, identifying a model from data |
-| Choosing the controller | Each step up costs complexity, and the comparison must be fair | Feedback, feedforward, a learned controller, trade-offs |
-| The arm's own motion | Carrying the ball moves the other joints, which tilts the gripper too | Kinematics, cancelling a known disturbance early |
-| The setup | A hobby servo must tilt the floor with the whole arm on it | Statics and dynamics, simple mechanical design |
-| Judging honestly | The controller's own sensor always reports "level" | Outside judges: a laser on the wall, the ball, a camera |
+| Command the motor voltage, not the servo's position loop | No hidden ramp: the built-in loop limits every move to about 439 °/s² | I model the motor and write the safety stop myself |
+| One joint, one axis | Every effect can be measured and explained | The gripper still shifts sideways |
+| Judge with something outside the loop | A controller cannot mark its own work | An extra reference: a laser spot, the ball |
 
-## How I work
+## Roadmap
 
-Engineering, not a research paper. Each step goes round the same loop:
+| When | What will exist |
+|---|---|
+| Feb 2027 | Servo model checked on unseen data; my loop running on time |
+| Mar 2027 | Three controllers on the bare servo, in one plot |
+| May 2027 | The arm on the tilting floor, then carrying the ball |
 
-1. **Specify** what "good enough" means, as a number.
-2. **Derive it by hand** in my notebook, and write down what I expect before measuring.
-3. **Build the simplest thing** that could meet the spec.
-4. **Measure** against the spec, with a judge outside the controller.
-5. **When it misses,** form one hypothesis (delay? friction? the tilt estimate?), check only that, fix it, and go round again.
-
-Complexity is added only when the simple version visibly fails. AI tools act as my tutor and reviewer: they question my derivations and help find errors. The decisions and the reasoning are mine.
-
-## Decisions and their cost
-
-| Decision | Instead of | What it buys | What it costs |
-|---|---|---|---|
-| One joint, one axis | Stabilising the whole arm in 3D | Depth: every effect can be measured and explained | Translation is not cancelled |
-| My loop on a microcontroller | Python on the laptop over USB | Timing I can measure and own | Everything written in C and C++ myself |
-| Command the motor voltage directly | Tuning the servo's built-in loop | No hidden ramp or lag | I must model the motor and write my own safety stop |
-| Cancel the sensed tilt directly | Learning the tilt's rhythm over many cycles | Works on motion that never repeats | Depends on a good tilt estimate |
-| Hobby servos already on the arm | Torque-controlled actuators | Cheap, and hard in instructive ways | No current or torque control |
-| Changing the project in December | Finishing the autumn camera rig | A task with a clear failure, and room for control | The autumn's rig work set aside ([archive](docs/archive/)) |
-
-## What exists so far
-
-- **Timing from my own C code on the ESP32:** one position read takes 0.33 ms; the servo refreshes its position about every 1.0 ms; a periodic timer averages 500.035 µs for a 500 µs target ([`esp32/`](esp32/)).
-- **The servo's own loop, measured:** it shapes every move with a ramp of about 439 °/s², so a 175° step takes 1.26 s. That ramp is the main reason for building my own loop.
-- **A motor model, derived by hand and not yet tested:** from datasheet values it predicts 125 °/s at half voltage, not 135, because friction uses up about 0.8 V. It also predicts a reaction time of 23 to 49 ms.
-- **Not working yet:** everything in Figure 1. The 100 ms delay of the built-in loop is an estimate, not a measurement.
-
-## Milestones
-
-| | When | What exists |
-|---|---|---|
-| G1 | Feb 2027 | The servo identified from data and checked on a run it was not fitted to; my loop running on time |
-| G2 | Mar 2027 | Three controllers on the bare servo, on one plot |
-| G3 | May 2027 | The arm on the tilting floor with the motion sensor and my estimator; how far each controller keeps the ball in |
-| G4 | May 2027 | The carry: the ball moved from A to B while the floor tilts more and more, filmed from the gripper |
-
-Milestone notes, including what failed, go in [`PROGRESS.md`](PROGRESS.md).
-
-## About me
-
-I'm David Teixeira, a master's student in Mechanical Engineering (Robotics and Mechatronics) at KU Leuven, after a bachelor's at IST Lisbon. My degree gave me mechanics, dynamics and control theory. It left a gap between those and a robot that runs: this project is how I close it.
-
-- **What I am building up here:** real-time embedded C and C++, identifying a model from data, estimation, classical control on real hardware, and one controller trained in simulation.
-- **Not in this project:** perception, navigation, planning for the whole arm, and torque control. A first imitation-learning policy is optional.
-- **Where I am heading:** control and estimation on real machines, with learned controllers on top where they earn their place. Legged and humanoid robots interest me most.
-
-Before this: a pneumatic soft snake robot (I built its microcontroller unit and pneumatics), and an internship at Siemens, where I built [describe2model](https://github.com/tucasteixeira-debug/describe2model).
-
-## Where to find what
+## Repository
 
 | | |
 |---|---|
-| Milestone notes | [`PROGRESS.md`](PROGRESS.md) |
-| The problem and its references in depth | [`docs/about.md`](docs/about.md) |
-| C and C++ on the ESP32 | [`esp32/`](esp32/) |
-| Simulation and study exercises | [`sim/`](sim/) |
-| The arm, wiring and bring-up | [`hardware/`](hardware/) |
+| [`esp32/`](esp32/) | C and C++ on the microcontroller, with each run's data and plot |
+| [`PROGRESS.md`](PROGRESS.md) | One short note per milestone, including what failed |
+| [`docs/`](docs/) | The problem in depth, with references |
+| [`hardware/`](hardware/) | The SO-101 arm and its bring-up |
+| [`sim/`](sim/) | Kinematics and simulation exercises |
 
-## References
+## About
 
-1. Y. Li et al., "Hold My Beer: Learning Gentle Humanoid Locomotion and End-Effector Stabilization Control", 2025. <https://arxiv.org/abs/2505.24198>
-2. J. Jang et al., "SEEC: Stable End-Effector Control with Model-Enhanced Residual Learning for Humanoid Loco-Manipulation", 2025. <https://arxiv.org/abs/2509.21231>
-3. A. Huang et al., "SteadyTray: Learning Object Balancing Tasks in Humanoid Tray Transport via Residual Reinforcement Learning", 2026. <https://arxiv.org/abs/2603.10306>
-4. D. J. Cerda Salzmann, "Ampelmann: Development of the Access System for Offshore Wind Turbines", PhD thesis, TU Delft, 2010. <https://repository.tudelft.nl/file/File_563caee9-8442-4e09-a295-cac35e87666d>
-5. US patents [12,073,150](https://patents.google.com/patent/US12073150B2/en) and [12,175,164](https://patents.google.com/patent/US12175164B2/en), Fastbrick IP, 2024.
-6. S. G. Yuen et al., "Robotic Force Stabilization for Beating Heart Intracardiac Surgery", MICCAI 2009. <https://doi.org/10.1007/978-3-642-04268-3_4>
-7. S. G. Yuen et al., "Robotic Motion Compensation for Beating Heart Intracardiac Surgery", *Int. J. Robotics Research* 28(10), 2009. <https://pmc.ncbi.nlm.nih.gov/articles/PMC2860971>
-8. L. M. Theunissen, N. F. Troje, "Head Stabilization in the Pigeon: Role of Vision to Correct for Translational and Rotational Disturbances", *Frontiers in Neuroscience* 11, 2017. <https://doi.org/10.3389/fnins.2017.00551>
+I'm David Teixeira, a master's student in Mechanical Engineering (Robotics and Mechatronics) at KU Leuven. I started this project with almost no embedded or C++ experience, to connect the control theory from my degree to a robot that runs. An AI assistant is my tutor and reviewer; it also writes the plotting scripts and corrected versions of my code. The decisions and the hardware tests are mine.

@@ -6,6 +6,30 @@ I started this project with almost no experience in embedded code, control or ma
 
 ---
 
+### 2026-12 · My own code drives the motor
+
+**Spec.** Bypass the servo's built-in loop, command the motor voltage directly, and know which speed each voltage gives. Then rebuild the program as a C++ class without changing the result: within 2 %.
+
+**Hunch.** Speed rises in a straight line with voltage, minus a little lost to friction.
+
+**Result.**
+- The line holds from 20 to 80 % duty: 2.39 V per rad/s, with 0.15 V lost to friction. The estimate from the datasheet is 2.38.
+- The C++ class gives the same speeds within 1 % from 40 to 96 % duty, over 1,560 readings with none missed.
+
+<p align="center">
+  <img src="docs/media/run3_vs_run2.png" alt="Speed against duty for the C program and the C++ class, their difference, and the class limiting the duty to 97 percent" width="760">
+</p>
+
+**What did not fit.**
+- Above about 97 % duty the speed stops rising, although the servo reports 100 %. The cause is not proven, so the class limits itself to 97 %.
+- At 20 % duty the two runs differ by 3.1 %. The servo received the right duty, so I suspect friction. Not tested yet.
+
+**What it changed.** Speed cannot show whether the limit works, because the servo flattens out at the same point. The servo's load register can, so that became the check.
+
+**Next.** How long the motor takes to reach its speed, and a model checked on a run it has not seen.
+
+---
+
 ### 2026-12 · The pivot
 
 **Before.** In November I designed, printed and set up a two-camera rig to measure how precisely the SO-101 places its gripper.
